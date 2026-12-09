@@ -1,0 +1,31 @@
+### 1. Lister les étudiants via API Gateway
+GET http://localhost:9501/api/students
+
+### 2. Consulter un étudiant
+GET http://localhost:9501/api/students/1
+
+### 3. Créer un étudiant
+POST http://localhost:9501/api/students
+Content-Type: application/json
+
+{
+  "nom": "Ben Ali",
+  "prenom": "Sami",
+  "email": "sami@example.com",
+  "dateNaissance": "2003-04-15"
+}
+
+### 4. Lister les réservations
+GET http://localhost:9501/api/reservations
+
+### 5. Créer une réservation (OpenFeign vérifie que l'étudiant existe)
+POST http://localhost:9501/api/reservations?studentId=1&yearUniv=2026-2027&startDate=2026-10-10&endDate=2026-10-20
+
+### 6. Cas d'erreur : étudiant inexistant (réponse attendue : HTTP 404)
+POST http://localhost:9501/api/reservations?studentId=99&yearUniv=2026-2027&startDate=2026-10-10&endDate=2026-10-20
+
+### 7. Identifier l'instance Student qui répond (répéter pour voir le load balancing)
+GET http://localhost:9501/api/students/instance
+
+### 8. Tester l'appel OpenFeign depuis Reservation
+GET http://localhost:9501/api/reservations/instance-test

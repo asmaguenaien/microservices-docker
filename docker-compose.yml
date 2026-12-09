@@ -1,0 +1,121 @@
+# Lancement : docker compose up --build
+# Ordre : eureka-server -> (ms-student-1, ms-student-2) -> ms-reservation-service -> api-gateway
+
+services:
+
+  # 1) Serveur de découverte : démarre en premier
+  eureka-server:
+    build: ./eureka-server
+    image: ms-tp/eureka-server:1.0
+    container_name: eureka-server
+    ports:
+      - "8766:8766"
+    networks:
+      - ms-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8766/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  # 2) ms-student-service, instance 1 (port 8087)
+  ms-student-1:
+    build: ./ms-student-service
+    image: ms-tp/ms-student-service:1.0      # même image pour les deux instances
+    container_name: ms-student-1
+    environment:
+      SERVER_PORT: "8087"
+      EUREKA_URL: http://eureka-server:8766/eureka/   # nom du conteneur, pas localhost
+      EUREKA_INSTANCE_HOSTNAME: ms-student-1          # nom sous lequel Eureka annonce l'instance
+    ports:
+      - "8087:8087"
+    networks:
+      - ms-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8087/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+
+  # 3) ms-student-service, instance 2 (port 8089) : même image, autre port
+  ms-student-2:
+    build: ./ms-student-service
+    image: ms-tp/ms-student-service:1.0
+    container_name: ms-student-2
+    environment:
+      SERVER_PORT: "8089"
+      EUREKA_URL: http://eureka-server:8766/eureka/
+      EUREKA_INSTANCE_HOSTNAME: ms-student-2
+    ports:
+      - "8089:8089"
+    networks:
+      - ms-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8089/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+
+  # 4) ms-reservation-service : appelle ms-student-service via OpenFeign
+  ms-reservation-service:
+    build: ./ms-reservation-service
+    image: ms-tp/ms-reservation-service:1.0
+    container_name: ms-reservation-service
+    environment:
+      SERVER_PORT: "8088"
+      EUREKA_URL: http://eureka-server:8766/eureka/
+      EUREKA_INSTANCE_HOSTNAME: ms-reservation-service
+    ports:
+      - "8088:8088"
+    networks:
+      - ms-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      ms-student-1:
+        condition: service_healthy
+      ms-student-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8088/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+
+  # 5) API Gateway : unique point d'entrée (port 9501), démarre en dernier
+  api-gateway:
+    build: ./api-gateway
+    image: ms-tp/api-gateway:1.0
+    container_name: api-gateway
+    environment:
+      SERVER_PORT: "9501"
+      EUREKA_URL: http://eureka-server:8766/eureka/
+      EUREKA_INSTANCE_HOSTNAME: api-gateway
+    ports:
+      - "9501:9501"
+    networks:
+      - ms-network
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      ms-student-1:
+        condition: service_healthy
+      ms-student-2:
+        condition: service_healthy
+      ms-reservation-service:
+        condition: service_healthy
+
+# Réseau commun : les conteneurs se résolvent par leur nom (DNS Docker)
+networks:
+  ms-network:
+    driver: bridge
